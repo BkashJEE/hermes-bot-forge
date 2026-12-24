@@ -260,6 +260,19 @@ class Storyboard(unittest.TestCase):
         kept = self._script(f"v.findings({report}).map((f) => f.heldMs)")
         self.assertEqual(sorted(kept), [26, 100, 900, 2000], "a word too big for its card is wrong however briefly")
 
+    def test_a_failed_check_is_forgiven_only_for_words_on_their_way_out(self):
+        leaving = {"code": "text_box_overflow", "severity": "error", "message": "m", "containerSelector": "#root", "heldMs": 25}
+        stuck = {**leaving, "heldMs": 900}
+
+        def forgiven(found, count, **part):
+            layout = {"ok": False, "errorCount": count, "findings": found, **part}
+            return self._script(f"v.onlyPassing({json.dumps({'ok': False, 'layout': layout})})")
+        self.assertTrue(forgiven([leaving], 1))
+        self.assertFalse(forgiven([leaving, stuck], 2))
+        self.assertFalse(forgiven([leaving], 2), "an error that was counted but not listed")
+        self.assertFalse(forgiven([leaving], 1, truncated=True))
+        self.assertFalse(forgiven([], 0), "a failure with no reason given")
+
     def test_words_are_text_and_never_markup(self):
         self.board["scenes"][1]["headline"] = "<script>alert(1)</script> & co"
         out = self._build(self.board)

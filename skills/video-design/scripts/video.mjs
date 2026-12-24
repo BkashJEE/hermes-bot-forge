@@ -646,7 +646,7 @@ function hyperframes(dir, args, inherit) {
 const NOT_ABOUT_THE_PICTURE = new Set(["timeline_track_too_dense", "nested_structure_needs_subcomposition", "film_silent"]);
 
 /** Pull the findings out of `hyperframes check --json`, whatever section they are in. */
-export function findings(report) {
+function reported(report) {
   const found = [];
   const walk = (v) => {
     if (Array.isArray(v)) v.forEach(walk);
@@ -656,12 +656,30 @@ export function findings(report) {
     }
   };
   walk(report);
+  return found;
+}
+
+/** What the check said, without the things a storyboard cannot or need not fix. */
+export function findings(report) {
+  const found = reported(report);
   // While one scene pushes another off, words cross the edges on purpose. Only a stay counts.
   // Leaving the frame itself can be graded an error; words too big for their own box always count.
   const leaving = (f) => ["text_box_overflow", "canvas_overflow"].includes(f.code) && f.containerSelector === "#root";
   const edge = (f) => f.severity !== "error" && ["outside_safe_zone", "panel_out_of_canvas"].includes(f.code);
   const passing = (f) => f.heldMs < PUSH * 1000 && (leaving(f) || edge(f));
   return found.filter((f) => !passing(f) && (f.severity === "error" || !NOT_ABOUT_THE_PICTURE.has(f.code)));
+}
+
+/**
+ * True when HyperFrames failed the page only for words leaving the frame mid-push. It counts its own
+ * errors, so a failure this script does not recognise, or a cut-off list, is never waved through.
+ */
+export function onlyPassing(report) {
+  const parts = Object.values(report).filter((p) => p && Number.isInteger(p.errorCount));
+  const counted = parts.reduce((n, p) => n + p.errorCount, 0);
+  const listed = reported(report).filter((f) => f.severity === "error").length;
+  return counted > 0 && listed === counted && !findings(report).some((f) => f.severity === "error")
+    && parts.every((p) => !p.truncated && (p.ok !== false || p.errorCount > 0));
 }
 
 function check(dir, force) {
@@ -676,7 +694,7 @@ function check(dir, force) {
   const say = (f) => `  - ${f.time !== undefined ? `${f.time}s ` : ""}${f.selector ? `${f.selector}: ` : ""}${f.message}`;
   const warnings = [...new Set(list.filter((f) => f.severity === "warning").map(say))];
   if (warnings.length) console.log(`worth a look:\n${warnings.slice(0, 12).join("\n")}`);
-  if (done.status !== 0 || report.ok === false) {
+  if ((done.status !== 0 || report.ok === false) && !onlyPassing(report)) {
     const errors = [...new Set(list.filter((f) => f.severity === "error").map(say))];
     throw new Stop(`CHECK FAILED\n${errors.slice(0, 12).join("\n") || (done.stderr || "no details were given").trim().slice(-800)}`);
   }

@@ -5,8 +5,10 @@ the browser: validation, the page it writes, and the refusal to render an unchec
 a frame looks right is HyperFrames' own check, which needs Chrome and the network and is not run here.
 """
 import copy
+import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -174,6 +176,85 @@ class Storyboard(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertRefused("must be a file inside the project", lambda b, src=src: b["scenes"].insert(
                     1, {"type": "image", "src": src, "headline": "Look"}))
+
+    def _script(self, code):
+        """Run a line of JavaScript against the script's exports and return what it logs as JSON."""
+        out = subprocess.run(["node", "--input-type=module", "-e",
+                              f"import * as v from {json.dumps(SCRIPT.as_uri())}; console.log(JSON.stringify({code}))"],
+                             capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def _with_picture(self, **scene):
+        (self.dir / "assets").mkdir(exist_ok=True)
+        shutil.copy(ROOT / "docs" / "feature-cards-top.png", self.dir / "assets" / "a.png")
+        board = copy.deepcopy(self.board)
+        board["scenes"].insert(1, {"type": "image", "src": "assets/a.png", "headline": "Look", **scene})
+        return board
+
+    def test_a_picture_zooms_in_on_the_part_that_was_named(self):
+        def zoom(**scene):
+            out = self._build(self._with_picture(**scene))
+            self.assertEqual(out.returncode, 0, out.stderr)
+            page = (self.dir / "index.html").read_text(encoding="utf-8")
+            moves = re.findall(r'q\("\.shot img"\), \{x: ([-\d.]+), y: ([-\d.]+), scale: ([\d.]+)', page)
+            self.assertEqual(len(moves), 3, "whole, close, and a slow drift")
+            return out.stdout, [tuple(map(float, m)) for m in moves]
+        said, (whole, near, nearer) = zoom(focus="bottom right")
+        self.assertNotIn("tip:", said)
+        self.assertEqual(whole[2], 1)
+        self.assertGreater(near[2], 1.2)
+        self.assertGreater(nearer[2], near[2])
+        self.assertLess(near[0], zoom(focus="bottom left")[1][1][0], "right must move the picture further left")
+        self.assertGreater(zoom(area=[0, 50, 30, 30])[1][1][2], near[2], "a smaller area is a closer look")
+        self.assertIn("tip: scene 2", zoom()[0])
+        self.board["format"] = "landscape"
+        self.assertEqual(zoom()[1][1][2], 1, "a picture that fits well is never cropped by a guess")
+
+    def test_where_to_look_has_to_make_sense(self):
+        for scene, needle in (({"focus": "middle"}, "focus must be one of"),
+                              ({"focus": "toString"}, "focus must be one of"),
+                              ({"focus": "left", "area": [0, 0, 50, 50]}, "not both"),
+                              ({"area": [60, 0, 50, 50]}, "area must be four numbers"),
+                              ({"area": [0, 0, 5, 50]}, "area must be four numbers"),
+                              ({"area": "left"}, "area must be four numbers")):
+            with self.subTest(scene=scene):
+                out = self._build(self._with_picture(**scene))
+                self.assertEqual(out.returncode, 1, out.stdout)
+                self.assertIn(needle, out.stderr)
+
+    def test_every_scene_is_still_there_while_the_next_one_arrives(self):
+        for form in ("portrait", "landscape"):
+            with self.subTest(format=form):
+                self.assertEqual(self._build({**self.board, "format": form}).returncode, 0)
+                page = (self.dir / "index.html").read_text(encoding="utf-8")
+                times = [tuple(map(float, m)) for m in re.findall(
+                    r'class="scene clip[^"]*" data-start="([\d.]+)" data-duration="([\d.]+)"', page)]
+                self.assertEqual(len(times), len(self.board["scenes"]))
+                for (start, long), (following, _) in itertools.pairwise(times):
+                    self.assertAlmostEqual(start + long - following, 0.7, places=2)
+
+    def test_shapes_fill_only_the_part_of_a_tall_video_that_words_stay_out_of(self):
+        for form, count in (("portrait", 12), ("square", 0), ("landscape", 0)):
+            self.assertEqual(self._build({**self.board, "format": form}).returncode, 0)
+            page = (self.dir / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(page.count('class="shape"'), count, form)
+        tall = self._script("v.FORMATS.portrait")
+        words_end, words_right = tall["h"] - tall["box"]["b"], tall["w"] - tall["box"]["r"]
+        layouts = self._script("Object.fromEntries(Object.keys(v.SCENES).map((k) => [k, v.formation(k)]))")
+        for scene, shapes in layouts.items():
+            with self.subTest(scene=scene):
+                self.assertEqual(len(shapes), 12)
+                for x, y, w, h, *_ in shapes:
+                    clear = y - h / 2 - 22 >= words_end or x - w / 2 >= words_right  # 22 is how far they drift
+                    self.assertTrue(clear, (x, y, w, h))
+
+    def test_words_crossing_the_edge_count_only_when_they_stay_there(self):
+        def finding(**kw):
+            return {"code": "outside_safe_zone", "severity": "warning", "message": "m", "selector": "h2", "time": 1, **kw}
+        report = json.dumps([finding(heldMs=300), finding(heldMs=2000), finding(heldMs=100, severity="error")])
+        kept = self._script(f"v.findings({report}).map((f) => f.heldMs)")
+        self.assertEqual(sorted(kept), [100, 2000])
 
     def test_words_are_text_and_never_markup(self):
         self.board["scenes"][1]["headline"] = "<script>alert(1)</script> & co"

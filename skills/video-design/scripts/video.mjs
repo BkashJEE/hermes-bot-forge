@@ -21,7 +21,8 @@ import { pathToFileURL } from "node:url";
 export const HYPERFRAMES = "hyperframes@0.10.67";
 const GSAP = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js";
 const STATE = ".video-design.json";
-const EXIT = 0.28; // seconds a scene takes to leave; the next one starts the moment it is gone
+const PUSH = 0.7; // seconds one scene takes to push the last one off; both are on screen, so it is never empty
+const LEAD = 0.35; // seconds into that push before the new scene's own parts start to move
 
 // ── design decisions ─────────────────────────────────────────────────────────
 export const FORMATS = {
@@ -81,9 +82,15 @@ export const SCENES = {
   compare: { need: { headline: 48 }, may: {}, sides: true },
   stat: { need: { value: 9, label: 70, source: 60 }, may: {} },
   terminal: { need: { command: 60 }, may: { headline: 48 }, lines: ["output", 1, 5, 32] },
-  image: { need: { src: 200, headline: 48 }, may: { focus: 6 } },
+  image: { need: { src: 200, headline: 48 }, may: { focus: 12 } },
   quote: { need: { text: 130, by: 48 }, may: {} },
   end: { need: { line: 40 }, may: { command: 44, url: 40 } },
+};
+// Where to look in a picture, as [left, top, width, height] in percent.
+const FOCUS = {
+  left: [0, 0, 55, 100], center: [22, 0, 56, 100], right: [45, 0, 55, 100],
+  "top left": [0, 0, 55, 55], top: [22, 0, 56, 55], "top right": [45, 0, 55, 55],
+  "bottom left": [0, 45, 55, 55], bottom: [22, 45, 56, 55], "bottom right": [45, 45, 55, 55],
 };
 const PLACEHOLDER = /lorem ipsum|\bTODO\b|\bTBD\b|\bXXX\b|your (headline|text|product|brand|company) here|\[[a-z ]+\]/i;
 const TOP = new Set(["title", "format", "theme", "accent", "brand", "music", "scenes"]);
@@ -96,14 +103,14 @@ function strings(value) {
 }
 
 function sceneWords(s) {
-  const { type, src, seconds, ...rest } = s;
+  const { type, src, seconds, focus, area, ...rest } = s;
   return words(strings(rest).join(" "));
 }
 
 /** Long enough to read once at an easy pace, plus the time the entrance takes. */
 export function secondsFor(s) {
   if (s.seconds) return s.seconds;
-  const floor = { hook: 2.8, end: 3.4, stat: 3.6, image: 3.8 }[s.type] ?? 4.2;
+  const floor = { hook: 2.8, end: 3.4, stat: 3.6, image: 5.4 }[s.type] ?? 4.2;
   return Math.round(Math.min(8, Math.max(floor, 1.5 + sceneWords(s) * 0.27)) * 10) / 10;
 }
 
@@ -149,6 +156,7 @@ export function problems(board, dir = ".") {
     if (spec.items) allowed.add(spec.items[0]);
     if (spec.lines) allowed.add(spec.lines[0]);
     if (spec.sides) { allowed.add("before"); allowed.add("after"); }
+    if (s.type === "image") allowed.add("area");
     for (const key of Object.keys(s)) if (!allowed.has(key)) out.push(`${where}: "${key}" is not a field here. Use: ${[...allowed].join(", ")}`);
     for (const [key, limit] of Object.entries(spec.need)) text(`${where} ${key}`, s[key], limit);
     for (const [key, limit] of Object.entries(spec.may)) if (s[key] !== undefined) text(`${where} ${key}`, s[key], limit);
@@ -176,7 +184,14 @@ export function problems(board, dir = ".") {
     if (s.seconds !== undefined && !(typeof s.seconds === "number" && s.seconds >= 2 && s.seconds <= 12)) out.push(`${where}: seconds must be a number from 2 to 12, or left out`);
     if (s.type === "image") {
       asset(`${where} src`, s.src);
-      if (s.focus !== undefined && !["left", "center", "right"].includes(s.focus)) out.push(`${where} focus must be left, center or right`);
+      if (s.focus !== undefined && !Object.hasOwn(FOCUS, s.focus)) out.push(`${where} focus must be one of: ${Object.keys(FOCUS).join(", ")}`);
+      if (s.focus !== undefined && s.area !== undefined) out.push(`${where}: give either focus or area, not both`);
+      if (s.area !== undefined) {
+        const a = Array.isArray(s.area) && s.area.length === 4 && s.area.every((n) => typeof n === "number") ? s.area : null;
+        if (!a || a[0] < 0 || a[1] < 0 || a[2] < 10 || a[3] < 10 || a[0] + a[2] > 100 || a[1] + a[3] > 100) {
+          out.push(`${where} area must be four numbers, [left, top, width, height], in percent of the picture, such as [0, 40, 50, 30]`);
+        }
+      }
     }
     if (s.type === "hook" && s.emphasis && !String(s.line).includes(s.emphasis)) out.push(`${where}: emphasis must be words copied exactly from line`);
     if (s.type === "stat" && typeof s.value === "string" && !/\d/.test(s.value)) out.push(`${where} value must contain a number`);
@@ -298,22 +313,44 @@ q(".out").forEach((el, i) => tl.fromTo(el, {opacity: 0, x: -14}, {opacity: 1, x:
     };
   },
   image(s, c) {
-    // A wide screenshot shrunk to fit a tall frame is unreadable, so it fills the width and is
-    // cropped at the sides instead; `focus` picks the part to keep. A tall one is shown whole.
-    const [w, h] = imageSize(path.join(c.dir, s.src)) ?? [16, 9];
-    const room = c.f.h - c.f.box.t - c.f.box.b - (c.tall ? 330 : 230);
-    const least = c.tall ? 520 : c.wideFrame ? 480 : 440;
-    const high = Math.round(Math.max(least, Math.min(room, c.width * h / w)));
-    const look = h / w > room / c.width * 1.15 ? `height:${room}px;width:auto` : `width:100%;height:${high}px;object-fit:cover;object-position:${s.focus ?? "center"} top;transform-origin:${s.focus ?? "center"} top`;
+    // First the whole picture, so people know where they are; then the camera goes in on the part
+    // that matters, because a whole app window shrunk into a video cannot be read. The frame grows
+    // with it. Pictures may run into the edges of a tall video that words have to stay out of.
+    const [w, h] = imageSize(path.join(c.dir, s.src)) ?? [1600, 900];
+    const edge = 48;
+    const W = c.tall ? c.f.w - edge * 2 : c.width;
+    const top = c.headlineHeight(s);
+    const H = Math.round(c.tall ? c.f.h - c.f.box.t - top - 130 : c.f.h - c.f.box.t - c.f.box.b - top);
+    const whole = Math.min(W / w, H / h);
+    // Nobody said where to look: stay wide, unless wide leaves a thin strip that shows nothing.
+    const thin = w * h * whole * whole < W * H * 0.45;
+    const [ax, ay, aw, ah] = (s.area ?? FOCUS[s.focus] ?? (thin ? FOCUS.center : [0, 0, 100, 100])).map((n) => n / 100);
+    // Past twice its own size a screenshot turns to mush, however small the part asked for is.
+    const close = Math.max(whole, Math.min(W / (aw * w), H / (ah * h), Math.max(2, whole)));
+    const view = (k) => {
+      const fw = Math.min(W, w * k), fh = Math.min(H, h * k);
+      const hold = (size, room, mid) => Math.min(0, Math.max(room - size * k, room / 2 - mid * size * k));
+      const n = (v) => Math.round(v * 100) / 100;
+      return {
+        frame: `{left: ${n((W - fw) / 2)}, top: ${n((H - fh) / 2)}, width: ${n(fw)}, height: ${n(fh)}}`,
+        picture: `x: ${n(hold(w, fw, ax + aw / 2))}, y: ${n(hold(h, fh, ay + ah / 2))}, scale: ${Math.round(k / whole * 10000) / 10000}`,
+      };
+    };
+    const [far, near, nearer] = [view(whole), view(close), view(close * 1.03)];
     return {
-      align: "center", ring: [0.5, 0.6, 1.1],
-      html: `${c.headline(s)}<div class="stage"><div class="shot"><img src="${esc(s.src)}" alt="" style="${look}"></div></div>`,
-      js: `tl.fromTo(q(".shot"), {opacity: 0, y: 120, rotationX: 24}, {opacity: 1, y: 0, rotationX: 0, duration: 1, ease: "power3.out"}, t + .2);
-tl.fromTo(q(".shot img"), {scale: 1}, {scale: 1.06, duration: d - .2, ease: "none"}, t + .2);`,
+      align: c.tall ? "flex-start" : "center", ring: [0.5, 0.6, 1.1],
+      html: `${c.headline(s)}<div class="stage" style="width:${W}px;height:${H}px${c.tall ? `;margin-left:${edge - c.f.box.l}px` : ""}"><div class="shot"><img src="${esc(s.src)}" alt="" style="width:${Math.round(w * whole)}px;height:${Math.round(h * whole)}px"></div></div>`,
+      js: `tl.set(q(".shot"), ${far.frame}, 0);
+tl.set(q(".shot img"), {${far.picture}}, 0);
+tl.fromTo(q(".stage"), {y: 90, rotationX: 18}, {y: 0, rotationX: 0, duration: .9, ease: "power3.out"}, t - .3);
+{ const go = t + Math.min(1.5, d * .28);
+  tl.to(q(".shot"), {...${near.frame}, duration: 1.2, ease: "power3.inOut"}, go);
+  tl.to(q(".shot img"), {${near.picture}, duration: 1.2, ease: "power3.inOut"}, go);
+  tl.to(q(".shot img"), {${nearer.picture}, duration: Math.max(.5, d - (go - t) - 1.2), ease: "none"}, go + 1.2); }`,
     };
   },
   quote(s, c) {
-    const size = sized(`${c.at} text`, s.text, c.width - 84, c.tall ? 8 : 5, c.f.head + 8, 40);
+    const size = sized(`${c.at} text`, s.text, c.width - 110, c.tall ? 8 : 5, c.f.head + 8, 40);
     return {
       align: "center", ring: [0.15, 0.2, 0.7],
       html: `<blockquote><b></b><p style="font-size:${size}px">${split(s.text)}</p><footer>${esc(s.by)}</footer></blockquote>`,
@@ -402,10 +439,12 @@ pre b{color:${luminance(t.bg) > 0.5 ? "#7DD3FC" : t.accent}}
 .ch{visibility:hidden}
 .out{margin-top:18px;color:#B6C4DA;display:flex;align-items:center;gap:22px}
 .out i{flex:none;width:12px;height:12px;border-radius:50%;background:${luminance(t.bg) > 0.5 ? "#7DD3FC" : t.accent}}
-.stage{perspective:1600px;display:flex;justify-content:center;min-height:0}
-.shot{overflow:hidden;transform-origin:50% 100%;border-radius:28px;border:2px solid ${t.line};background:${t.lift};max-width:100%}
-.shot img{display:block;transform-origin:center top}
-blockquote{position:relative;padding-left:48px}
+.stage{position:relative;flex:none;transform-style:preserve-3d}
+.shot{position:absolute;overflow:hidden;border-radius:28px;border:2px solid ${t.line};background:${t.lift};box-shadow:0 30px 80px ${alpha(luminance(t.bg) > 0.5 ? "#101826" : "#000000", 0.28)}}
+.shot img{position:absolute;left:0;top:0;transform-origin:0 0}
+.shape{position:absolute;left:0;top:0;border:2px solid ${t.line};background:linear-gradient(155deg,${t.card[0]},${t.card[1]});overflow:hidden}
+.shape i{position:absolute;inset:-2px;background:linear-gradient(155deg,${t.accent},${alpha(t.accent, 0.72)});opacity:0}
+blockquote{position:relative;padding:0 24px 0 48px}
 blockquote>b{position:absolute;left:0;top:10px;bottom:6px;width:8px;border-radius:9px;background:${t.accent};transform-origin:0 0}
 blockquote p{color:${t.ink};line-height:1.2;letter-spacing:-.022em;font-weight:500;margin:0}
 footer{margin-top:40px;font-size:${f.body}px;color:${t.dim}}
@@ -414,38 +453,85 @@ footer{margin-top:40px;font-size:${f.body}px;color:${t.dim}}
 .next b{color:${t.accent}}
 `;
 
+/**
+ * The bottom third of a tall video has to stay free of words, because the apps draw their buttons and
+ * captions there. Twelve shapes live in it instead. They are the same twelve all the way through and
+ * rearrange for each scene: stairs for steps, keys for a terminal, a sound wave for a quote.
+ * Each entry is [centre x, centre y, width, height, corner radius, rotation, 1 when lit].
+ */
+export function formation(type) {
+  const all = (make) => Array.from({ length: 12 }, (_, i) => make(i));
+  const base = 1850;
+  switch (type) {
+    case "steps": { // a staircase of ten blocks; two spare ones wait on the top step
+      const blocks = [];
+      for (let col = 0; col < 4; col++) for (let row = 0; row <= col; row++) blocks.push([180 + col * 240, base - 65 - row * 142, 224, 126, 26, 0, row === col && col === 3 ? 1 : 0]);
+      return [...blocks, [870, base - 600, 44, 44, 22, 0, 0], [940, base - 610, 64, 64, 32, 0, 0]];
+    }
+    case "features": return all((i) => [150 + (i % 4) * 262, 1390 + Math.floor(i / 4) * 200, 238, 176, 34, 0, i === 5 ? 1 : 0]);
+    case "compare": return all((i) => i < 6 // a heap on one side, the same six blocks stacked neatly on the other
+      ? [130 + (i * 137) % 330, base - 70 - (i % 3) * 120, 150, 96, 24, [-24, 17, -9, 31, -15, 8][i], 0]
+      : [800, base - 45 - (i - 6) * 98, 380, 82, 24, 0, i === 11 ? 1 : 0]);
+    case "stat": return all((i) => { // a pyramid of balls, five, four and three to a row
+      const [row, col] = i < 5 ? [0, i] : i < 9 ? [1, i - 5] : [2, i - 9];
+      return [540 + (col - (4 - row) / 2) * 184, base - 90 - row * 164, 172, 172, 86, 0, i === 10 ? 1 : 0];
+    });
+    case "terminal": return all((i) => i < 10 // a keyboard
+      ? [120 + (i % 5) * 200 + (i > 4 ? 40 : 0), 1380 + Math.floor(i / 5) * 180, 176, 156, 34, 0, 0]
+      : i === 10 ? [400, 1740, 620, 156, 34, 0, 0] : [870, 1740, 280, 156, 34, 0, 1]);
+    case "quote": return all((i) => [96 + i * 81, 1560, 46, [90, 190, 320, 230, 420, 520, 350, 460, 260, 340, 170, 80][i], 23, 0, i === 5 ? 1 : 0]);
+    case "end": return all((i) => [540, 1590, 760 - i * 62, 560 - i * 45, Math.max(12, 120 - i * 9), 0, i === 11 ? 1 : 0]);
+    case "image": return all((i) => [90 + i * 82, 2060, 60, 60, 30, 0, 0]); // out of the way of the picture
+    default: return all((i) => [70 + i * 88, base - 40 - (i / 11) ** 2 * 400, 48 + i * 13, 48 + i * 13, 100, 0, i === 10 ? 1 : 0]);
+  }
+}
+
 /** The whole composition as one HTML string. Same storyboard in, same bytes out. */
 export function compose(board, dir = ".") {
   const f = FORMATS[board.format];
   const t = { ...THEMES[board.theme], ...(board.accent ? { accent: board.accent } : {}) };
-  const width = f.w - f.box.l - f.box.r;
+  const width = f.w - f.box.l - f.box.r, tall = f.h > f.w;
   let at = 0;
   const scenes = board.scenes.map((s, i) => {
     const c = {
       dir, f, width, at: `scene ${i + 1} (${s.type})`, brand: board.brand, tall: f.h > f.w, wideFrame: f.w > f.h,
       dense: (x) => f.h > f.w && Boolean(SCENES[x.type].items || SCENES[x.type].sides) && sceneWords(x) > (x.type === "features" ? 34 : 40),
-      headline: (x) => `<h2 class="headline" style="font-size:${sized(`scene ${i + 1} (${s.type}) headline`, x.headline, width, f.h > f.w ? 3 : 2, c.dense(x) ? 64 : c.tall && SCENES[x.type].sides ? 76 : f.head, 44)}px">${split(x.headline)}</h2>`,
+      headlineSize: (x) => sized(`scene ${i + 1} (${s.type}) headline`, x.headline, width, tall ? 3 : 2, c.dense(x) ? 64 : tall && SCENES[x.type].sides ? 76 : f.head, 44),
+      headline: (x) => `<h2 class="headline" style="font-size:${c.headlineSize(x)}px">${split(x.headline)}</h2>`,
+      headlineHeight: (x) => Math.ceil(lineCount(x.headline.trim(), c.headlineSize(x), width) * c.headlineSize(x) * 1.1) + (tall ? 56 : 52),
     };
     const last = i === board.scenes.length - 1;
     const d = secondsFor(s);
-    const made = { ...BUILD[s.type](s, c), id: `s${i + 1}`, type: s.type, start: at, d, last, dense: c.dense(s), head: Boolean(s.headline) };
+    const made = { ...BUILD[s.type](s, c), id: `s${i + 1}`, type: s.type, start: at, d, last, dense: c.dense(s) };
     at = Math.round((at + d) * 100) / 100;
     return made;
   });
   const total = at;
   const spot = (r) => `x: ${Math.round(r[0] * f.w)}, y: ${Math.round(r[1] * f.h)}`;
   const html = scenes.map((s, i) => {
-    return `      <section id="${s.id}" class="scene clip${s.dense ? " dense" : ""}" data-start="${s.start}" data-duration="${s.d}" data-track-index="${3 + (i % 2)}" style="justify-content:${s.align}">${s.html}</section>`;
+    return `      <section id="${s.id}" class="scene clip${s.dense ? " dense" : ""}" data-start="${s.start}" data-duration="${Math.round((s.d + (s.last ? 0 : PUSH)) * 100) / 100}" data-track-index="${3 + (i % 2)}" style="justify-content:${s.align}">${s.html}</section>`;
   }).join("\n");
-  const js = scenes.map((s, i) => `
+  const shape = ([x, y, w, h, radius, turn]) => `x: ${Math.round(x - w / 2)}, y: ${Math.round(y - h / 2)}, width: ${w}, height: ${h}, borderRadius: ${radius}, rotation: ${turn}`;
+  const js = scenes.map((s, i) => {
+    // A wide video turns a corner now and then. A tall one always goes sideways, over the shapes.
+    const [axis, far] = !tall && i % 2 === 0 ? ["y", f.h] : ["x", f.w];
+    const next = !tall && i % 2 === 1 ? ["y", f.h] : ["x", f.w];
+    const lead = i ? LEAD : 0;
+    return `
       // scene ${i + 1}: ${s.type}
-      { const t = ${s.start}, d = ${s.d}, q = (sel) => gsap.utils.toArray("#${s.id} " + sel);
-${s.head ? `tl.fromTo(q(".headline .wi"), {yPercent: 110}, {yPercent: 0, duration: .55, stagger: .03, ease: "power4.out"}, t + .05);\n` : ""}${s.js}
-${i ? `tl.to("#ring", {${spot(s.ring)}, scale: ${s.ring[2]}, duration: 1.1, ease: "power3.inOut"}, t - .25);
-tl.to("#light", {${spot([s.ring[0] * 0.8 + 0.1, s.ring[1]])}, duration: 1.4, ease: "power2.inOut"}, t - .25);` : ""}
+      { const t = ${Math.round((s.start + lead) * 100) / 100}, d = ${Math.round((s.d - lead) * 100) / 100}, q = (sel) => gsap.utils.toArray("#${s.id} " + sel);
+${i ? `tl.fromTo("#${s.id}", {${axis}: ${far}}, {${axis}: 0, duration: ${PUSH}, ease: "power3.inOut"}, ${s.start});\n` : ""}${s.js}
+${i ? `tl.to("#ring", {${spot(s.ring)}, scale: ${s.ring[2]}, duration: 1.1, ease: "power3.inOut"}, ${s.start});
+tl.to("#light", {${spot([s.ring[0] * 0.8 + 0.1, s.ring[1]])}, duration: 1.4, ease: "power2.inOut"}, ${s.start});` : ""}
 tl.to("#ring", {x: "${i % 2 ? "-" : "+"}=46", scale: "+=.09", duration: Math.max(.5, d - 1.2), ease: "none"}, t + .9);
-${s.last ? "" : `tl.to("#${s.id}", {${i % 2 ? "x: -40" : "y: -40"}, opacity: 0, duration: ${EXIT}, ease: "power2.in"}, t + d - ${EXIT});`}
-      }`).join("\n");
+${tall && i ? formation(s.type).map((p, n) => `tl.to("#p${n}", {${shape(p)}, duration: .9, ease: "power3.inOut"}, ${Math.round((s.start + n * 0.025) * 1000) / 1000}); tl.to("#p${n} i", {opacity: ${p[6]}, duration: .5}, ${Math.round((s.start + 0.4) * 100) / 100});`).join("\n") : ""}
+${s.last ? "" : `tl.fromTo("#${s.id}", {${next[0]}: 0}, {${next[0]}: -${next[1]}, duration: ${PUSH}, ease: "power3.inOut", immediateRender: false}, ${Math.round((s.start + s.d) * 100) / 100});`}
+      }`;
+  }).join("\n");
+  // Waiting shapes breathe a little, so a held scene is never a still picture.
+  const shapes = tall ? `<div id="shapes" data-layout-ignore>${formation(scenes[0].type).map((_, n) => `<div class="shape" id="p${n}"><i></i></div>`).join("")}</div>\n      ` : "";
+  const settle = tall ? `${formation(scenes[0].type).map((p, n) => `gsap.set("#p${n}", {${shape(p)}}); gsap.set("#p${n} i", {opacity: ${p[6]}});`).join("\n")}
+tl.fromTo("#shapes", {y: 0}, {y: -22, duration: ${total / (2 * Math.ceil(total / 5))}, ease: "sine.inOut", repeat: ${2 * Math.ceil(total / 5) - 1}, yoyo: true}, 0);` : "";
   const music = board.music ? `\n      <audio id="music" src="${esc(board.music)}" data-start="0" data-duration="${total}" data-track-index="9" data-volume="0.5" data-fade-in="0.4" data-fade-out="1.2"></audio>` : "";
   return `<!doctype html>
 <html lang="en" data-resolution="${board.format}">
@@ -461,7 +547,7 @@ ${s.last ? "" : `tl.to("#${s.id}", {${i % 2 ? "x: -40" : "y: -40"}, opacity: 0, 
       <div id="ground"></div>
       <div id="light" data-layout-ignore></div>
       <div id="ring" data-layout-ignore></div>
-${html}${music}
+      ${shapes}${html.trimStart()}${music}
     </div>
     <script>
       window.__timelines = window.__timelines || {};
@@ -469,6 +555,7 @@ ${html}${music}
       gsap.set("#ring", {${spot(scenes[0].ring)}, scale: ${scenes[0].ring[2]}});
       gsap.set("#light", {${spot([scenes[0].ring[0] * 0.8 + 0.1, scenes[0].ring[1]])}});
       tl.to("#ring", {rotation: 40, duration: ${total}, ease: "none"}, 0);
+${settle}
 ${js}
       window.__timelines["main"] = tl;
       tl.seek(0);
@@ -539,6 +626,8 @@ function build(dir, force) {
   if (!fs.existsSync(path.join(dir, "hyperframes.json"))) fs.writeFileSync(path.join(dir, "hyperframes.json"), '{\n  "paths": { "assets": "assets" }\n}\n');
   state(dir, { page: hash(made), storyboard: hash(raw) });
   const total = board.scenes.reduce((t, s) => t + secondsFor(s), 0);
+  const blind = board.scenes.flatMap((s, i) => (s.type === "image" && !s.focus && !s.area ? [i + 1] : []));
+  if (blind.length) console.log(`tip: scene ${blind.join(" and ")} shows a picture without saying where to look. Add "focus" and the video zooms in on that part`);
   return `built index.html: ${board.scenes.length} scenes, ${total.toFixed(1)} seconds, ${board.format}`;
 }
 
@@ -567,7 +656,9 @@ export function findings(report) {
     }
   };
   walk(report);
-  return found.filter((f) => !(f.severity !== "error" && NOT_ABOUT_THE_PICTURE.has(f.code)));
+  // While one scene pushes another off, words cross the edges on purpose. Only a stay counts.
+  const passing = (f) => ["outside_safe_zone", "panel_out_of_canvas"].includes(f.code) && f.heldMs < PUSH * 1000;
+  return found.filter((f) => f.severity === "error" || !(NOT_ABOUT_THE_PICTURE.has(f.code) || passing(f)));
 }
 
 function check(dir, force) {

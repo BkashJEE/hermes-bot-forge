@@ -2,6 +2,7 @@
 
 TOOLSETS = ["browser", "code_execution", "computer_use", "connections", "cronjob", "delegation", "file",
             "image_gen", "terminal", "tts", "vision", "web"]
+VIDEO_SKILLS = ["video-design", "video-story", "video-review", "video-custom-scene"]
 BLOB_KINDS = ["round", "organic", "boxy", "capsule", "nub", "cloud", "droplet", "hexagon", "sun", "triangle"]
 
 # Creation replaces the model block; name and provider must travel together.
@@ -91,9 +92,11 @@ CREATE_AGENT = {
                 "does not carry them rather than letting it spend a turn finding out. Up to 8.")},
             "reports_to": {"type": "string", "description": (
                 "profile name of the Bot it escalates scope and priority calls to (its chief of staff), e.g. 'ceo'")},
-            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": ["video-design"]}, "description": (
-                "skills that ship with Bot Forge to put inside this Bot. 'video-design' makes designed MP4 videos from a "
-                "short storyboard on any model; the Bot also needs the terminal toolset.")},
+            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": VIDEO_SKILLS}, "description": (
+                "skills that ship with Bot Forge to put inside this Bot. For a Bot that makes videos, give "
+                "all four: 'video-design' turns a short storyboard into a designed MP4, 'video-story' plans what it says, "
+                "'video-review' judges and fixes it, 'video-custom-scene' builds one scene by hand. It also needs the "
+                "terminal toolset.")},
             "inherit_plugins": {"type": "array", "items": {"type": "string"}, "description": (
                 "plugins installed on the user's main profile to copy into this Bot, by name (e.g. a persona or "
                 "style plugin the user wants every Bot to have), or ['all'] for every plugin enabled there. Off "
@@ -258,9 +261,11 @@ UPDATE_AGENT = {
             "ack_tapback": {"type": "boolean", "description": (
                 "true installs the reaction hook inside this Bot so it can tapback the user's own message in the "
                 "desktop app; needed once for a Bot created before that shipped")},
-            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": ["video-design"]}, "description": (
-                "add or refresh a skill that ships with Bot Forge. 'video-design' makes designed MP4 videos from a "
-                "short storyboard on any model; the Bot also needs the terminal toolset.")},
+            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": VIDEO_SKILLS}, "description": (
+                "add or refresh a skill that ships with Bot Forge. For a Bot that makes videos, give "
+                "all four: 'video-design' turns a short storyboard into a designed MP4, 'video-story' plans what it says, "
+                "'video-review' judges and fixes it, 'video-custom-scene' builds one scene by hand. It also needs the "
+                "terminal toolset.")},
             "inherit_plugins": {"type": "array", "items": {"type": "string"}, "description": (
                 "copy these plugins from the user's main profile into this Bot and enable them (['all'] for every "
                 "one enabled there) — the fix when check_agents flags plugins as enabled but not installed. "

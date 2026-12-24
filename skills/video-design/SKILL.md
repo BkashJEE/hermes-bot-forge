@@ -62,11 +62,24 @@ the user the line it prints. Do not install system software without asking.
 | `compare` | before and after, old and new | `headline` (48), `before` and `after`: each has `label` (18) and `points`, 1 to 3 lines (38) |
 | `stat` | one number that matters | `value` (9) such as `"485"` or `"3x"`, `label` (70), `source` (60) |
 | `terminal` | a command or a prompt being typed | `command` (60), `output`: 1 to 5 lines (32), optional `headline` (48) |
-| `image` | a real screenshot or photo | `src` such as `"assets/screen.png"`, `headline` (48), optional `focus`: `left`, `center` or `right`, the part to keep when it is cropped |
+| `image` | a real screenshot or photo | `src` such as `"assets/screen.png"`, `headline` (48), and where to look: `focus` or `area` (see below) |
 | `quote` | words somebody really said | `text` (130), `by` (48) |
 | `end` | the one next step | `line` (40), then `command` (44) or `url` (40), not both |
 
 Any scene can take `seconds` (2 to 12). Leave it out: the script gives people enough time to read.
+
+### Pictures
+
+An image scene shows the whole picture first, then zooms in on the part that matters. **Always say
+which part that is**, or people will not be able to read it. Use one of these, not both:
+
+- `"focus"`: `top left`, `top`, `top right`, `left`, `center`, `right`, `bottom left`, `bottom` or
+  `bottom right`. Use this if you cannot see the picture and the user told you where to look.
+- `"area": [left, top, width, height]` in percent of the picture. `[0, 40, 50, 30]` starts at the
+  left edge, 40% down, and is 50% wide and 30% high. Use this for one button, row or message.
+
+Use a sharp picture, at least 1200 pixels wide. The zoom stops at twice the picture's own size,
+because past that it turns blurry.
 
 ## What makes it good
 
@@ -88,8 +101,13 @@ Go through these and fix what fails:
 
 1. Can you read every word at the size of a phone?
 2. Does the first picture make sense on its own? It is the thumbnail.
-3. In screenshots, is the important part visible? If not, set `focus` or crop the file first.
+3. In screenshots, can you read the important part after the zoom? If not, use a smaller
+   `area`, or a bigger screenshot.
 4. Do two neighbouring scenes say the same thing? Cut one.
+
+In a tall video, the moving shapes at the bottom are there on purpose. TikTok, Reels and Shorts draw
+their buttons and captions there, so no words go in that part. Scenes also slide over each other on
+purpose, so a still taken between two scenes shows a bit of both.
 
 ## When the user wants something the scenes cannot do
 

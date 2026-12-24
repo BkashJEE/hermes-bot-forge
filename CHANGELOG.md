@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **A Bot that makes videos, and makes them well on a small model.** The new `video-designer` template builds Reel, a Bot that carries a `video-design` skill. The model writes a short storyboard as JSON; a script turns it into a [HyperFrames](https://hyperframes.heygen.com) composition and owns everything models usually get wrong: type sizes, colour, contrast, spacing, safe areas, reading time and motion. Nine scene types, four themes, portrait, square and landscape. Mistakes come back as sentences that say what to change (*"scene 2 (steps) headline is 61 characters and the limit is 48: shorten it by 13"*), and `render` refuses until the check has passed on that exact version, so "done" does not depend on the model's word. It needs Node.js 22+, ffmpeg and Chrome on the machine the Bot's terminal runs on. HyperFrames usage reporting is switched off unless you turn it on.
+- **`bundled_skills`** on `create_agent` and `update_agent`, and in templates: puts a skill that ships with this plugin into a Bot, scripts included. Give an existing Bot the video skill with `update_agent(name, bundled_skills: ["video-design"], add_toolsets: ["terminal"])`. A shared template carries only the skill's name, never its scripts, so an import always installs the importer's own copy.
+
+### Fixed
+- **A skill taught through a template was switched off at birth.** When a spec had both `taught_skills` and `skill_categories`, the taught skill counted as one of the "other categories" and landed in the Bot's `skills.disabled`. `update_agent(skill_categories: ...)` did the same to every skill a Bot had been taught. Taught skills are now always kept.
+
 ## [0.27.0] - 2026-11-12
 
 ### Fixed

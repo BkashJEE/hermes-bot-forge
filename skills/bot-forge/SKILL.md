@@ -101,7 +101,9 @@ gateway: <gateway>
 - **"delete X"** → `delete_agent` with `confirm` set to X's exact profile name. It is disabled by default; if it refuses, tell the user the one command they can run themselves. Never delete a Bot the user didn't name in this conversation.
 
 ## Templates
-Once a new profile is justified and authorized, a matching starter can supply `template`; override only what differs: chief of staff → `chief-of-staff`, morning/daily brief → `morning-brief`, "keep me updated on <topic>" → `research-digest`, competitor tracking → `competitor-watcher`, repo/CI triage → `engineering-outer-loop`.
+Once a new profile is justified and authorized, a matching starter can supply `template`; override only what differs: chief of staff → `chief-of-staff`, morning/daily brief → `morning-brief`, "keep me updated on <topic>" → `research-digest`, competitor tracking → `competitor-watcher`, repo/CI triage → `engineering-outer-loop`, videos → `video-designer`.
+
+`video-designer` carries the `video-design` skill, which needs Node.js 22+, ffmpeg and Chrome where the Bot's terminal runs. A plain docker sandbox image may not have them: say so before choosing one. To give the skill to a Bot that already exists, use `update_agent` with `bundled_skills: ["video-design"]` and `add_toolsets: ["terminal"]`.
 
 ## Acknowledgements
 Reactions come from the Bot the user is *talking to*, so a Bot created before this feature stays silent until it is switched on — `check_agents` lists those under `not_acknowledging`. If the user says reactions aren't happening, check whether **this** Bot acknowledges before looking anywhere else.

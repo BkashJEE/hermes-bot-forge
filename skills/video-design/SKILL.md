@@ -25,6 +25,10 @@ the user the line it prints. Do not install system software without asking.
 
 ## Do these steps in order
 
+If you also have these skills, load each one when you reach its step. They are how the good videos were
+made: `video-story` before step 3, `video-review` at step 5, and `video-custom-scene` only when no
+scene type fits.
+
 1. **Get the facts.** What is the video about, who is it for, where will it be posted? Read the
    page, README or notes the user gave you. If you still do not know what the video is about, ask
    one question. Otherwise pick sensible defaults and say what you picked.
@@ -111,6 +115,6 @@ purpose, so a still taken between two scenes shows a bit of both.
 
 ## When the user wants something the scenes cannot do
 
-Get the storyboard version passing first. Then edit `my-video/index.html`: it is a normal
+Load `video-custom-scene` if you have it. Without it: get the storyboard version passing first, then edit `my-video/index.html`: it is a normal
 HyperFrames page. `check`, `stills` and `render` will use your edited page. Do not change
 `storyboard.json` after that, because building again would replace your edits (the script stops you).

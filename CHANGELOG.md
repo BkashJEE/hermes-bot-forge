@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Videos that look designed, not just tidy.** Screenshots start whole and then zoom in on the part that matters, named in words (`focus: "bottom left"`) or in percent (`area: [0, 40, 50, 30]`); an image scene that names neither builds with a tip. Each scene pushes the last one off, so the screen is never empty between them. In portrait, twelve shapes fill the bottom third, which has to stay free of words because the apps put their buttons there, and they rearrange for every scene: stairs for steps, a keyboard for a terminal, a sound wave for a quote.
 
+- **Three skills that teach how the videos are made.** `video-story` (facts, one message, scene order, words, where to zoom), `video-review` (what to ask about each still, how to turn *"it looks boring"* into a change, three rounds at most) and `video-custom-scene` (one hand-built scene, with a bar chart that works as written). The `video-designer` template carries all of them. Give them to an existing Bot with `update_agent(name, bundled_skills: ["video-design", "video-story", "video-review", "video-custom-scene"], add_toolsets: ["terminal"])`.
+
 ### Fixed
 - **A skill taught through a template was switched off at birth.** When a spec had both `taught_skills` and `skill_categories`, the taught skill counted as one of the "other categories" and landed in the Bot's `skills.disabled`. `update_agent(skill_categories: ...)` did the same to every skill a Bot had been taught. Taught skills are now always kept.
 

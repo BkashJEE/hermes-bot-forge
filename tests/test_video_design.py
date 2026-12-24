@@ -16,7 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import ROOT, forge, make_root, manage, portable, yaml
+from support import ROOT, forge, make_root, manage, portable, yaml  # isort: split
+
+import schemas
 
 SCRIPT = ROOT / "skills" / "video-design" / "scripts" / "video.mjs"
 
@@ -47,14 +49,17 @@ class SkillTravelsIntoABot(unittest.TestCase):
     def test_the_template_builds_a_bot_that_has_the_skill_with_its_script_switched_on(self):
         out = self._create(template="video-designer")
         self.assertTrue(out["ok"], out)
-        self.assertEqual(out["bundled_skills"], ["video-design"])
+        self.assertEqual(out["bundled_skills"], schemas.VIDEO_SKILLS)
+        self.assertEqual(sorted(schemas.VIDEO_SKILLS), sorted(portable.bundled_skills()), "offered and shipped must match")
         self.assertIn("terminal", out["toolsets"])
         pdir = self.root / "profiles" / out["name"]
         skill = pdir / "skills" / "taught" / "video-design"
         self.assertEqual((skill / "scripts" / "video.mjs").read_bytes(), SCRIPT.read_bytes())
         disabled = yaml.safe_load((pdir / "config.yaml").read_text(encoding="utf-8"))["skills"]["disabled"]
         self.assertIn("chess", disabled, "narrowing the categories should still work")
-        self.assertNotIn("video-design", disabled)
+        for name in schemas.VIDEO_SKILLS:
+            self.assertTrue((skill.parent / name / "SKILL.md").is_file(), name)
+            self.assertNotIn(name, disabled)
 
     def test_a_taught_skill_survives_narrowed_categories(self):
         out = self._create(role="Editor", display_name="Vesper", skill_categories=["creative"],
@@ -130,6 +135,33 @@ class Storyboard(unittest.TestCase):
         self.assertEqual(self._node("build").returncode, 0)
         self.assertEqual(first, (self.dir / "index.html").read_bytes())
         self.assertEqual(first.count(b'class="scene clip'), len(self.board["scenes"]))
+
+    @staticmethod
+    def _example(skill, language):
+        text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        return re.search(rf"```{language}\n(.*?)```", text, re.DOTALL)[1]
+
+    def test_the_story_example_follows_the_rules_it_teaches(self):
+        board = json.loads(self._example("video-story", "json"))
+        out = self._build(board)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text = " ".join((ROOT / "skills" / "video-story" / "SKILL.md").read_text(encoding="utf-8").split())
+        for scene in board["scenes"]:
+            line = (scene.get("headline") or scene["line"]).rstrip(".")
+            self.assertIn(f"{line}. ", text + " ", "the headlines are quoted as a paragraph above the example")
+
+    def test_the_hand_built_scene_fits_the_page_the_script_writes(self):
+        """The recipe names parts of the page. Rename one in the script and the recipe has to follow."""
+        self.board["scenes"].insert(1, {"type": "stat", "value": "3", "label": "things", "source": "a count"})
+        self.assertEqual(self._build(self.board).returncode, 0)
+        page = (self.dir / "index.html").read_text(encoding="utf-8")
+        block = page[page.index("// scene 2:"):page.index("// scene 3:")]
+        first, slide = block.index("const t ="), block.index('tl.fromTo("#s2"')
+        self.assertLess(first, slide)
+        self.assertLess(slide, block.index('tl.to("#ring"'), "the old movement sits between these two")
+        styles = page[page.index("<style>"):page.index("</style>")] + self._example("video-custom-scene", "css")
+        for name in re.findall(r'class="([\w-]+)"', self._example("video-custom-scene", "html")):
+            self.assertRegex(styles, rf"\.{name}\b")
 
     def test_every_scene_type_builds_in_every_format_and_theme(self):
         (self.dir / "assets").mkdir(exist_ok=True)

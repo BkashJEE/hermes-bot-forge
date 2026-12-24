@@ -301,13 +301,14 @@ Good design normally depends on how good the model is. Here it does not. Reel wr
 
 - **It checks itself.** Text that is too long, hard to read, off screen or gone too fast is reported in plain words, and rendering is refused until the check passes.
 - **Nine scene types**, four themes, and portrait, square or landscape.
+- **It knows how the good ones were made.** Three more skills write down the steps: `video-story` finds the one message and the words, `video-review` judges the result and fixes the worst parts, and `video-custom-scene` builds a scene by hand, such as a bar chart, when no scene type fits. They are written instructions, not a trained model.
 - **It keeps moving.** Screenshots zoom in on the part you name, each scene pushes the last one off so the screen is never empty, and tall videos fill the space under the words with shapes that rearrange for every scene.
 - **It needs** Node.js 22+, ffmpeg and Chrome where the Bot's terminal runs. In a `docker` sandbox that means inside the container image.
 - **Limits:** 3 to 9 scenes, 60 seconds, no voiceover. It is silent unless you give it a music file.
 
 Already have a Bot that should do this?
 
-> give Inkwell the video-design skill and the terminal
+> give Inkwell the four video skills and the terminal
 
 ### Bots that hand work to each other
 

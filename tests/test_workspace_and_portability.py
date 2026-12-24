@@ -27,11 +27,12 @@ class Portable(unittest.TestCase):
         import json as _json
         import portable
         found = portable.bundled_templates()
-        self.assertGreaterEqual(len(found), 5)
+        self.assertGreaterEqual(len(found), 6)
         for name, path in found.items():
             tpl = portable.load_template(path)
             self.assertEqual(portable.scan_text(_json.dumps(tpl))["verdict"], "CLEAN", name)
             self.assertIn(f"You are **{tpl['display_name']}**", tpl["soul_md"], name)
+            self.assertEqual(portable.bundled_skill_error(tpl.get("bundled_skills") or []), "", name)
             for r in tpl["routines"]:
                 self.assertFalse(forge.check_routine(r), f"{name}: {r['schedule']}")
 

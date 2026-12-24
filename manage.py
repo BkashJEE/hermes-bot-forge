@@ -208,6 +208,20 @@ def op_update(s: dict, root: Path, settings: dict) -> dict:
         if plugins["inherited"]:
             changed.append("plugins")
 
+    # skills that ship with this plugin, scripts included
+    if s.get("bundled_skills"):
+        if __package__:
+            from . import portable
+        else:
+            import portable
+        problem = portable.bundled_skill_error(s["bundled_skills"])
+        if problem:
+            raise ValueError(problem)
+        for skill in s["bundled_skills"]:
+            backups[f"{skill}/SKILL.md"] = _backup(pdir, f"skills/taught/{skill}/SKILL.md")
+            portable.install_bundled_skill(pdir, skill)
+        changed.append("bundled_skills")
+
     # memory
     if s.get("memory"):
         mem = pdir / "memories" / "MEMORY.md"
@@ -235,6 +249,13 @@ def op_update(s: dict, root: Path, settings: dict) -> dict:
         cfg["skills"] = skills_cfg
         cfg_touched = True
         changed.append("skills")
+    if s.get("bundled_skills"):
+        skills_cfg = cfg.get("skills") if isinstance(cfg.get("skills"), dict) else {}
+        still_off = [d for d in (skills_cfg.get("disabled") or []) if d not in s["bundled_skills"]]
+        if still_off != (skills_cfg.get("disabled") or []):
+            skills_cfg["disabled"] = still_off
+            cfg["skills"] = skills_cfg
+            cfg_touched = True
     if s.get("model"):
         cfg["model"] = s["model"]
         cfg_touched = True
@@ -262,7 +283,7 @@ def op_update(s: dict, root: Path, settings: dict) -> dict:
     if not changed:
         return {"ok": False, "name": name, "error": "nothing to update — pass soul_md/soul_append, display_name, "
                                                     "description, memory, add_toolsets, skill_categories, model, "
-                                                    "avatar_kind, ack_reactions, ack_tapback, inherit_plugins or routines"}
+                                                    "avatar_kind, ack_reactions, ack_tapback, inherit_plugins, bundled_skills or routines"}
     return {"ok": True, "name": name, "display_name": _bot_meta(pdir).get("title") or name, "changed": changed,
             "routines_added": routines_added, "routines_removed": routines_removed, "plugins": plugins,
             "backups": {k: v for k, v in backups.items() if v},

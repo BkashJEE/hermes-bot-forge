@@ -276,7 +276,7 @@ Fifteen tools, all driven by plain requests in chat:
 
 ### Start from a proven template
 
-Five starters, modelled on the most-used Grok Bot patterns:
+Six starters. The first five are modelled on the most-used Grok Bot patterns:
 
 | Template | Bot | What it does | Routine |
 |---|---|---|---|
@@ -285,10 +285,28 @@ Five starters, modelled on the most-used Grok Bot patterns:
 | `research-digest` | Scout | What changed on your topics in the last 24 hours, sourced | 8:00 daily |
 | `competitor-watcher` | Lookout | Reports real changes on competitors' pricing, product and hiring pages | 9:00 weekdays |
 | `engineering-outer-loop` | Foreman | Failing checks, stuck PRs, new issues → small tasks. Never writes or merges code | 9:30 weekdays |
+| `video-designer` | Reel | Turns an idea, a link or a product into a short, designed MP4 | — |
 
 > make me a chief of staff from the template
 
 Any field you give overrides the template's, so *"a morning brief bot called Sol that also covers crypto"* works.
+
+### A Bot that makes good videos on any model
+
+> make me a video designer from the template
+>
+> Reel, make a 20 second portrait video about our launch
+
+Good design normally depends on how good the model is. Here it does not. Reel writes only a **storyboard**: short text in a JSON file. A script that ships with the Bot turns it into the video and decides type, colour, spacing, layout and motion, so a small local model and a large one start from the same floor. A stronger model can still edit the page afterwards.
+
+- **It checks itself.** Text that is too long, hard to read, off screen or gone too fast is reported in plain words, and rendering is refused until the check passes.
+- **Nine scene types**, four themes, and portrait, square or landscape.
+- **It needs** Node.js 22+, ffmpeg and Chrome where the Bot's terminal runs. In a `docker` sandbox that means inside the container image.
+- **Limits:** 3 to 9 scenes, 60 seconds, no voiceover. It is silent unless you give it a music file.
+
+Already have a Bot that should do this?
+
+> give Inkwell the video-design skill and the terminal
 
 ### Bots that hand work to each other
 

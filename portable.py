@@ -6,6 +6,7 @@ template is scanned for secrets on export and on import.
 """
 import json
 import re
+import shutil
 from pathlib import Path
 
 if __package__:  # Hermes imports this as a package; the CLI entry points run it as a script
@@ -64,6 +65,14 @@ def build_template(pdir: Path, root: Path) -> dict:
     if taught_dir.is_dir():
         for skill_md in sorted(taught_dir.glob("*/SKILL.md")):
             taught[skill_md.parent.name] = skill_md.read_text(errors="ignore", encoding="utf-8")
+    # A bundled skill has scripts beside its SKILL.md, and a template carries text only. So it travels by
+    # name and the importer installs its own copy; the text goes along only if this Bot's was edited.
+    bundled = []
+    for name, folder in bundled_skills().items():
+        if name in taught:
+            bundled.append(name)
+            if taught[name] == (folder / "SKILL.md").read_text(encoding="utf-8"):
+                del taught[name]
     routines = []
     try:
         data = json.loads((pdir / "cron" / "jobs.json").read_text(encoding="utf-8"))
@@ -98,6 +107,7 @@ def build_template(pdir: Path, root: Path) -> dict:
         "toolsets": [t for t in ((cfg.get("platform_toolsets") or {}).get("cli") or []) if t in forge.ALL_TOOLSETS],
         "disabled_skills": list((cfg.get("skills") or {}).get("disabled") or []),
         "taught_skills": taught,
+        "bundled_skills": bundled,
         "routines": routines,
         "avatar_kind": shape.rsplit(":", 1)[-1] if shape.count(":") == 2 else "",
     }
@@ -118,3 +128,29 @@ def bundled_templates() -> dict:
     """name -> path for the starter templates shipped with the plugin."""
     folder = Path(__file__).resolve().parent / "templates"
     return {p.name.replace(".botforge.json", ""): p for p in sorted(folder.glob("*.botforge.json"))}
+
+
+def bundled_skills() -> dict:
+    """name -> folder for the skills this plugin can put inside a Bot.
+
+    `bot-forge` itself is not one of them: a Bot must not be able to create or delete Bots.
+    """
+    folder = Path(__file__).resolve().parent / "skills"
+    return {p.parent.name: p.parent for p in sorted(folder.glob("*/SKILL.md")) if p.parent.name != "bot-forge"}
+
+
+def bundled_skill_error(names) -> str:
+    """Why this list cannot be installed, or "" when it can. The names may come from a stranger's template."""
+    known = bundled_skills()
+    if not isinstance(names, (list, tuple)) or any(not isinstance(n, str) for n in names):
+        return "bundled_skills must be a list of names"
+    unknown = [n for n in names if n not in known]
+    return (f"unknown bundled skill: {', '.join(unknown)[:120]}. Available: {', '.join(known)}" if unknown else "")
+
+
+def install_bundled_skill(pdir: Path, name: str) -> Path:
+    """Copy a bundled skill, scripts included, to where this Bot's taught skills live."""
+    dest = pdir / "skills" / "taught" / name
+    shutil.copytree(bundled_skills()[name], dest, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", ".*"))
+    return dest

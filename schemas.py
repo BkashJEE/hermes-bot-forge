@@ -43,7 +43,8 @@ CREATE_AGENT = {
         "properties": {
             "template": {"type": "string", "description": (
                 "start from a template instead of designing from scratch: a bundled one — 'chief-of-staff', "
-                "'morning-brief', 'research-digest', 'competitor-watcher', 'engineering-outer-loop' — or a path to a "
+                "'morning-brief', 'research-digest', 'competitor-watcher', 'engineering-outer-loop', "
+                "'video-designer' — or a path to a "
                 ".botforge.json file. Any other field you pass overrides the template's.")},
             "display_name": {"type": "string", "description": (
                 "a cool, unique, Proper Case name for the Bot, e.g. 'Quill', 'Nova', 'Kairo' — never a generic "
@@ -90,6 +91,9 @@ CREATE_AGENT = {
                 "does not carry them rather than letting it spend a turn finding out. Up to 8.")},
             "reports_to": {"type": "string", "description": (
                 "profile name of the Bot it escalates scope and priority calls to (its chief of staff), e.g. 'ceo'")},
+            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": ["video-design"]}, "description": (
+                "skills that ship with Bot Forge to put inside this Bot. 'video-design' makes designed MP4 videos from a "
+                "short storyboard on any model; the Bot also needs the terminal toolset.")},
             "inherit_plugins": {"type": "array", "items": {"type": "string"}, "description": (
                 "plugins installed on the user's main profile to copy into this Bot, by name (e.g. a persona or "
                 "style plugin the user wants every Bot to have), or ['all'] for every plugin enabled there. Off "
@@ -254,6 +258,9 @@ UPDATE_AGENT = {
             "ack_tapback": {"type": "boolean", "description": (
                 "true installs the reaction hook inside this Bot so it can tapback the user's own message in the "
                 "desktop app; needed once for a Bot created before that shipped")},
+            "bundled_skills": {"type": "array", "items": {"type": "string", "enum": ["video-design"]}, "description": (
+                "add or refresh a skill that ships with Bot Forge. 'video-design' makes designed MP4 videos from a "
+                "short storyboard on any model; the Bot also needs the terminal toolset.")},
             "inherit_plugins": {"type": "array", "items": {"type": "string"}, "description": (
                 "copy these plugins from the user's main profile into this Bot and enable them (['all'] for every "
                 "one enabled there) — the fix when check_agents flags plugins as enabled but not installed. "

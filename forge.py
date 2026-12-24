@@ -45,7 +45,8 @@ else:
 BASE_TOOLSETS = ["browser", "clarify", "file", "memory", "session_search", "skills", "todo", "web"]
 ALL_TOOLSETS = set(BASE_TOOLSETS) | {"code_execution", "computer_use", "connections", "cronjob", "delegation",
                                      "image_gen", "terminal", "tts", "vision"}
-ALWAYS_KEEP_CATEGORIES = {"autonomous-ai-agents", "research", "web"}
+# "taught" holds what this Bot was given on purpose, so narrowing its categories never switches that off
+ALWAYS_KEEP_CATEGORIES = {"autonomous-ai-agents", "research", "taught", "web"}
 BOT_CHAT_TITLE = "Bot Chat"          # the canonical chat title Bot Mode looks for
 KICKOFF = "Hey, tell me about yourself!"  # same first message Desktop's New Agent sends
 # Hermes core abandons a tool call at `timeouts.tools.sequential_call` (420s by default). Our own
@@ -775,11 +776,11 @@ def disabled_skills(skills_dir: Path, keep_categories: set) -> set:
 def forge(s: dict) -> dict:
     root = Path(s.get("hermes_root") or default_root())
     settings = {**DEFAULT_SETTINGS, **{k: v for k, v in (s.get("settings") or {}).items() if v is not None}}
+    if __package__:
+        from . import portable
+    else:
+        import portable
     if s.get("template"):
-        if __package__:
-            from . import portable
-        else:
-            import portable
         ref = str(s["template"]).strip()
         path = portable.bundled_templates().get(ref.lower()) or Path(ref).expanduser()
         try:
@@ -795,6 +796,10 @@ def forge(s: dict) -> dict:
              **{k: v for k, v in s.items() if v not in (None, "", [])}}
     if not s.get("role"):
         return {"ok": False, "error": "spec needs at least 'role'"}
+    bundled = s.get("bundled_skills") or []
+    problem = portable.bundled_skill_error(bundled)
+    if problem:
+        return {"ok": False, "error": problem, "rolled_back": False}
     # Two Bots with the same job is what makes a roster useless. Check before building, not after.
     guard = None
     if settings.get("workspace_survey", True):
@@ -962,6 +967,8 @@ def forge(s: dict) -> dict:
         if user_md.exists():
             others = {n for n in existing_bot_names(root) if n not in GENERIC_NAMES and n != profile_id}
             (mem / "USER.md").write_text(filter_user_memory(user_md.read_text(encoding="utf-8"), others), encoding="utf-8")
+        for skill in bundled:
+            portable.install_bundled_skill(pdir, skill)
         for skill, doc in (s.get("taught_skills") or {}).items():
             skill_id = re.sub(r"[^a-z0-9-]+", "-", str(skill).lower()).strip("-")[:48]
             if skill_id and isinstance(doc, str) and doc.strip():
@@ -1007,7 +1014,7 @@ def forge(s: dict) -> dict:
         if s.get("skill_categories"):
             disabled = disabled_skills(pdir / "skills", set(s["skill_categories"]) | ALWAYS_KEEP_CATEGORIES)
         elif s.get("disabled_skills"):
-            disabled = {str(x) for x in s["disabled_skills"]} - set((s.get("taught_skills") or {}).keys())
+            disabled = {str(x) for x in s["disabled_skills"]} - set((s.get("taught_skills") or {}).keys()) - set(bundled)
         if disabled:
             skills_cfg = cfg.get("skills") if isinstance(cfg.get("skills"), dict) else {}
             skills_cfg["disabled"] = sorted(set(skills_cfg.get("disabled") or []) | disabled)
@@ -1070,7 +1077,8 @@ def forge(s: dict) -> dict:
                 "bot_screen": ("its own screen on this host — watch it in Hermes Desktop, take over "
                                f"for a login, hand back: hermes -p {profile_id} computer-use screen start"
                                if bot_screen else None),
-                "skills_disabled": len(disabled), "routines": routines, "gateway": gateway, "intro": reply[-600:],
+                "skills_disabled": len(disabled), "bundled_skills": list(bundled),
+                "routines": routines, "gateway": gateway, "intro": reply[-600:],
                 "journal": journal_path, "reactions": marks, "approvals_enforced": sentinel,
                 "plugins": plugins, "workspace": workspace,
                 "shared_policy": shared_policy,

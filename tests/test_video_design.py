@@ -252,9 +252,13 @@ class Storyboard(unittest.TestCase):
     def test_words_crossing_the_edge_count_only_when_they_stay_there(self):
         def finding(**kw):
             return {"code": "outside_safe_zone", "severity": "warning", "message": "m", "selector": "h2", "time": 1, **kw}
-        report = json.dumps([finding(heldMs=300), finding(heldMs=2000), finding(heldMs=100, severity="error")])
+        off = {"code": "text_box_overflow", "severity": "error"}
+        report = json.dumps([
+            finding(heldMs=300), finding(heldMs=2000), finding(heldMs=100, severity="error"),
+            finding(heldMs=25, containerSelector="#root", **off), finding(heldMs=900, containerSelector="#root", **off),
+            finding(heldMs=26, containerSelector="div.card", **off)])
         kept = self._script(f"v.findings({report}).map((f) => f.heldMs)")
-        self.assertEqual(sorted(kept), [100, 2000])
+        self.assertEqual(sorted(kept), [26, 100, 900, 2000], "a word too big for its card is wrong however briefly")
 
     def test_words_are_text_and_never_markup(self):
         self.board["scenes"][1]["headline"] = "<script>alert(1)</script> & co"

@@ -657,8 +657,11 @@ export function findings(report) {
   };
   walk(report);
   // While one scene pushes another off, words cross the edges on purpose. Only a stay counts.
-  const passing = (f) => ["outside_safe_zone", "panel_out_of_canvas"].includes(f.code) && f.heldMs < PUSH * 1000;
-  return found.filter((f) => f.severity === "error" || !(NOT_ABOUT_THE_PICTURE.has(f.code) || passing(f)));
+  // Leaving the frame itself can be graded an error; words too big for their own box always count.
+  const leaving = (f) => ["text_box_overflow", "canvas_overflow"].includes(f.code) && f.containerSelector === "#root";
+  const edge = (f) => f.severity !== "error" && ["outside_safe_zone", "panel_out_of_canvas"].includes(f.code);
+  const passing = (f) => f.heldMs < PUSH * 1000 && (leaving(f) || edge(f));
+  return found.filter((f) => !passing(f) && (f.severity === "error" || !NOT_ABOUT_THE_PICTURE.has(f.code)));
 }
 
 function check(dir, force) {
